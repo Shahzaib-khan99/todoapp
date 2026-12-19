@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Todo App | Organize your day</title>
+    <link rel="stylesheet" href="/global.css">
+</head>
+<body>
+    <%- include('partials/navbar') %>
+
+    <main class="page-shell">
+        <section class="welcome-section">
+            <p class="eyebrow">YOUR PERSONAL WORKSPACE</p>
+            <p class="welcome-copy">Write down what needs to be done, keep everything in one place, and make progress one task at a time.</p>
+        </section>
+
+        <section class="panel create-panel" aria-labelledby="create-heading">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">GET STARTED</p>
+                    <h2 id="create-heading">Add a new todo</h2>
+                </div>
+                <span class="heading-mark" aria-hidden="true">+</span>
+            </div>
+
+            <form class="create-todo-form" action="/todo" method="POST">
+                <div class="form-field">
+                    <label for="todoTitle">Title</label>
+                    <input
+                        id="todoTitle"
+                        type="text"
+                        name="title"
+                        placeholder="e.g. Complete the database assignment"
+                        maxlength="120"
+                        required
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="todoDescription">Description <span class="optional-label">(optional)</span></label>
+                    <textarea
+                        id="todoDescription"
+                        name="description"
+                        placeholder="Add a few details about this task..."
+                        rows="3"
+                        maxlength="1000"
+                    ></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <p class="form-hint">Your todo will be saved in MongoDB.</p>
+                    <button class="primary-button" type="submit">Add Todo <span aria-hidden="true">+</span></button>
+                </div>
+            </form>
+        </section>
+
+        <section class="todos-section" aria-labelledby="todos-heading">
+            <div class="todos-toolbar">
+                <div>
+                    <p class="eyebrow">YOUR TASK LIST</p>
+                    <h2 id="todos-heading">My Todos <span class="todo-total"><%= todos.length %></span></h2>
+                </div>
+
+                <div class="search-field">
+                    <label for="todoSearch">Search todos</label>
+                    <div class="search-input-wrap">
+                        <span class="search-icon" aria-hidden="true">⌕</span>
+                        <input
+                            type="search"
+                            id="todoSearch"
+                            placeholder="Search title or description..."
+                            autocomplete="off"
+                            aria-label="Search todos by title or description"
+                        >
+                    </div>
+                </div>
+            </div>
+
+            <p class="results-count" id="resultsCount" aria-live="polite">
+                Showing <%= todos.length %> <%= todos.length === 1 ? 'todo' : 'todos' %>
+            </p>
+
+            <% if (todos.length > 0) { %>
+                <div class="todo-container" id="todoContainer">
+                    <% todos.forEach(t => { %>
+                        <article class="todo-card" data-todo-card data-todo-id="<%= t._id %>">
+                            <div class="todo-card-topline">
+                                <span class="todo-dot" aria-hidden="true"></span>
+                                <time class="todo-date" datetime="<%= new Date(t.date).toISOString() %>"><%= new Date(t.date).toLocaleString() %></time>
+                            </div>
+
+                            <h3 class="todo-title"><%= t.title %></h3>
+                            <p class="todo-description"><%= t.description || '' %></p>
+
+                            <div class="todo-actions">
+                                <button class="secondary-button edit-button" type="button" data-action="edit">Edit</button>
+                                <button class="danger-button delete-button" type="button" data-action="delete">Delete</button>
+                            </div>
+                        </article>
+                    <% }) %>
+                </div>
+
+                <div class="empty-state search-empty-state" id="noSearchResults" hidden>
+                    <div class="empty-icon" aria-hidden="true">⌕</div>
+                    <h3>No matching todos</h3>
+                    <p>Try another title or description keyword.</p>
+                </div>
+            <% } else { %>
+                <div class="empty-state" id="emptyTodos">
+                    <div class="empty-icon" aria-hidden="true">✓</div>
+                    <h3>No todos yet</h3>
+                    <p>Add your first todo using the form above.</p>
+                </div>
+            <% } %>
+        </section>
+    </main>
+
+    <div class="update-todo" id="updateTodo" hidden>
+        <div class="modal-backdrop" data-close-update></div>
+        <section class="update-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-heading">
+            <div class="modal-heading">
+                <div>
+                    <p class="eyebrow">MAKE A CHANGE</p>
+                    <h2 id="edit-heading">Edit todo</h2>
+                </div>
+                <button class="close-button" type="button" data-close-update aria-label="Close edit form">×</button>
+            </div>
+
+            <form id="updateForm" method="POST" class="edit-todo-form">
+                <div class="form-field">
+                    <label for="editTitle">Title</label>
+                    <input id="editTitle" type="text" name="title" maxlength="120" required>
+                </div>
+                <div class="form-field">
+                    <label for="editDescription">Description</label>
+                    <textarea id="editDescription" name="description" rows="4" maxlength="1000"></textarea>
+                </div>
+                <div class="form-actions">
+                    <button class="secondary-button" type="button" data-close-update>Cancel</button>
+                    <button class="primary-button" type="submit">Save changes</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <script>
+        const searchInput = document.getElementById("todoSearch");
+        const todoCards = Array.from(document.querySelectorAll("[data-todo-card]"));
+        const resultsCount = document.getElementById("resultsCount");
+        const noSearchResults = document.getElementById("noSearchResults");
+        const todoContainer = document.getElementById("todoContainer");
+        const updateTodo = document.getElementById("updateTodo");
+        const updateForm = document.getElementById("updateForm");
+        const editTitle = document.getElementById("editTitle");
+        const editDescription = document.getElementById("editDescription");
+
+        // Filter todos by either their title or description as the user types.
+        if (searchInput) {
+            searchInput.addEventListener("input", () => {
+                const searchText = searchInput.value.trim().toLocaleLowerCase();
+                let visibleTodos = 0;
+
+                todoCards.forEach((card) => {
+                    const title = card.querySelector(".todo-title").textContent.toLocaleLowerCase();
+                    const description = card.querySelector(".todo-description").textContent.toLocaleLowerCase();
+                    const matches = title.includes(searchText) || description.includes(searchText);
+
+                    card.hidden = !matches;
+                    if (matches) visibleTodos += 1;
+                });
+
+                if (resultsCount) {
+                    resultsCount.textContent = `Showing ${visibleTodos} of ${todoCards.length} todos`;
+                }
+
+                if (noSearchResults) {
+                    noSearchResults.hidden = visibleTodos !== 0;
+                }
+            });
+        }
+
+        function closeUpdateForm() {
+            updateTodo.hidden = true;
+        }
+
+        document.querySelectorAll("[data-close-update]").forEach((button) => {
+            button.addEventListener("click", closeUpdateForm);
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && updateTodo && !updateTodo.hidden) {
+                closeUpdateForm();
+            }
+        });
+
+        if (todoContainer) {
+            todoContainer.addEventListener("click", async (event) => {
+                const actionButton = event.target.closest("button[data-action]");
+                if (!actionButton) return;
+
+                const card = actionButton.closest("[data-todo-card]");
+                const todoId = card.dataset.todoId;
+
+                if (actionButton.dataset.action === "edit") {
+                    const title = card.querySelector(".todo-title").textContent;
+                    const description = card.querySelector(".todo-description").textContent;
+
+                    updateForm.action = `/todo/${encodeURIComponent(todoId)}`;
+                    editTitle.value = title;
+                    editDescription.value = description;
+                    updateTodo.hidden = false;
+                    editTitle.focus();
+                    return;
+                }
+
+                if (actionButton.dataset.action === "delete") {
+                    const confirmed = window.confirm("Are you sure you want to delete this todo?");
+                    if (!confirmed) return;
+
+                    actionButton.disabled = true;
+                    try {
+                        const response = await fetch(`/todo/${encodeURIComponent(todoId)}`, {
+                            method: "DELETE"
+                        });
+
+                        if (!response.ok) {
+                            throw new Error("Could not delete this todo. Please try again.");
+                        }
+
+                        window.location.reload();
+                    } catch (error) {
+                        window.alert(error.message);
+                        actionButton.disabled = false;
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
